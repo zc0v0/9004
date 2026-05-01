@@ -22,8 +22,12 @@ public class TargetManager {
     private int score;
     private int combo;
     private float comboTimer;
+    private float lightningAfterglow;
+    private boolean wasLightningActive;
     
     public static final float MAX_TARGET_DISTANCE = 300.0f;
+    public static final float LIGHTNING_AFTERGLOW_DURATION = 3.0f;
+    public static final float COMBO_DURATION = 8.0f;
     
     public TargetManager(Terrain terrain) {
         this.terrain = terrain;
@@ -39,6 +43,8 @@ public class TargetManager {
         score = 0;
         combo = 0;
         comboTimer = 0;
+        lightningAfterglow = 0;
+        wasLightningActive = false;
         
         spawnInitialTargets();
     }
@@ -151,6 +157,16 @@ public class TargetManager {
             }
         }
         
+        boolean isLightningNow = weather.isLightningActive();
+        if (isLightningNow && !wasLightningActive) {
+            lightningAfterglow = LIGHTNING_AFTERGLOW_DURATION;
+        }
+        wasLightningActive = isLightningNow;
+        
+        if (lightningAfterglow > 0) {
+            lightningAfterglow -= deltaTime;
+        }
+        
         for (Target target : targets) {
             if (!target.active) continue;
             
@@ -158,8 +174,19 @@ public class TargetManager {
             target.floatOffset = (float) Math.sin(System.currentTimeMillis() * target.floatSpeed * 0.001) * 5.0f;
             
             if (target.requiresLightning) {
-                target.currentVisibility = target.visibility * 
-                    (weather.isLightningActive() ? 1.5f : 0.2f);
+                float afterglowFactor = 0;
+                if (lightningAfterglow > 0) {
+                    afterglowFactor = lightningAfterglow / LIGHTNING_AFTERGLOW_DURATION;
+                    afterglowFactor = afterglowFactor * afterglowFactor;
+                }
+                
+                if (weather.isLightningActive()) {
+                    target.currentVisibility = target.visibility * 1.5f;
+                } else if (lightningAfterglow > 0) {
+                    target.currentVisibility = target.visibility * (0.8f + afterglowFactor * 0.7f);
+                } else {
+                    target.currentVisibility = target.visibility * 0.15f;
+                }
             } else {
                 target.currentVisibility = target.visibility * weather.getVisibility();
             }
@@ -239,7 +266,7 @@ public class TargetManager {
             score += points;
             capturedCount++;
             combo++;
-            comboTimer = 5.0f;
+            comboTimer = COMBO_DURATION;
         }
         
         return capturedCount;

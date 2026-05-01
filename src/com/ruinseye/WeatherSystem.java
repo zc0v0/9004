@@ -219,11 +219,11 @@ public class WeatherSystem {
         }
         
         if (lightningTimer <= 0) {
-            lightningTimer = 1.0f + random.nextFloat() * 4.0f;
+            lightningTimer = 2.0f + random.nextFloat() * 5.0f;
             
-            if (random.nextFloat() < 0.7f) {
+            if (random.nextFloat() < 0.8f) {
                 lightningActive = true;
-                lightningDuration = 0.05f + random.nextFloat() * 0.15f;
+                lightningDuration = 0.8f + random.nextFloat() * 1.5f;
                 lightningIntensity = 0.5f + random.nextFloat() * 0.5f;
                 lightningX = random.nextInt(Terrain.WORLD_WIDTH);
                 lightningY = random.nextInt(Terrain.WORLD_HEIGHT);
