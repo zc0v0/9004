@@ -23,6 +23,11 @@ public class Game extends Canvas implements Runnable {
     private TargetManager targetManager;
     private UIManager uiManager;
     
+    private boolean gameSystemsInitialized;
+    
+    private Rectangle startButton;
+    private Rectangle exitButton;
+    
     public enum GameState {
         MENU, PLAYING, PAUSED, GAMEOVER
     }
@@ -32,7 +37,13 @@ public class Game extends Canvas implements Runnable {
         setMinimumSize(new Dimension(WIDTH, HEIGHT));
         setMaximumSize(new Dimension(WIDTH, HEIGHT));
         
-        initSystems();
+        startButton = new Rectangle(WIDTH / 2 - 100, HEIGHT / 2 - 30, 200, 50);
+        exitButton = new Rectangle(WIDTH / 2 - 100, HEIGHT / 2 + 50, 200, 50);
+        
+        gameState = GameState.MENU;
+        gameSystemsInitialized = false;
+        
+        initMenuOnly();
         
         JFrame frame = new JFrame(TITLE);
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -46,17 +57,27 @@ public class Game extends Canvas implements Runnable {
         requestFocus();
     }
     
-    private void initSystems() {
-        gameState = GameState.MENU;
+    private void initMenuOnly() {
         inputManager = new InputManager(this);
         renderer = new Renderer(this);
+        uiManager = new UIManager(this);
+    }
+    
+    private void initGameSystems() {
+        if (gameSystemsInitialized) return;
+        
+        System.out.println("正在初始化游戏系统...");
+        
         drone = new Drone();
         terrain = new Terrain();
         weatherSystem = new WeatherSystem();
         cameraSystem = new CameraSystem();
         batterySystem = new BatterySystem();
         targetManager = new TargetManager(terrain);
-        uiManager = new UIManager(this);
+        
+        gameSystemsInitialized = true;
+        
+        System.out.println("游戏系统初始化完成！");
     }
     
     public synchronized void start() {
@@ -109,10 +130,13 @@ public class Game extends Canvas implements Runnable {
     }
     
     private void tick() {
-        if (gameState == GameState.PLAYING) {
+        inputManager.tick();
+        
+        checkMenuButtons();
+        
+        if (gameState == GameState.PLAYING && gameSystemsInitialized) {
             float deltaTime = 1.0f / 60.0f;
             
-            inputManager.tick();
             weatherSystem.tick(deltaTime);
             drone.tick(deltaTime, inputManager, weatherSystem);
             cameraSystem.tick(deltaTime, inputManager, drone);
@@ -120,6 +144,35 @@ public class Game extends Canvas implements Runnable {
             targetManager.tick(deltaTime, weatherSystem);
             
             checkGameConditions();
+            
+            if (inputManager.isCameraCapture() && cameraSystem.canCapture()) {
+                cameraSystem.capture();
+                int captured = targetManager.checkCapture(drone, cameraSystem, weatherSystem);
+                if (captured > 0) {
+                    System.out.println("抓拍成功！捕获 " + captured + " 个目标");
+                }
+            }
+        }
+    }
+    
+    private void checkMenuButtons() {
+        if (gameState == GameState.MENU) {
+            if (inputManager.isMouseButtonPressed(0)) {
+                int mx = inputManager.getMouseX();
+                int my = inputManager.getMouseY();
+                
+                if (startButton.contains(mx, my)) {
+                    System.out.println("开始游戏按钮被点击");
+                    startGame();
+                }
+                if (exitButton.contains(mx, my)) {
+                    System.exit(0);
+                }
+            }
+            
+            if (inputManager.isKeyPressed(java.awt.event.KeyEvent.VK_ENTER)) {
+                startGame();
+            }
         }
     }
     
@@ -133,10 +186,82 @@ public class Game extends Canvas implements Runnable {
         Graphics2D g = (Graphics2D) bs.getDrawGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         
-        renderer.render(g, gameState);
+        if (gameState == GameState.MENU) {
+            renderMenuWithButtons(g);
+        } else {
+            renderer.render(g, gameState);
+        }
         
         g.dispose();
         bs.show();
+    }
+    
+    private void renderMenuWithButtons(Graphics2D g) {
+        int width = WIDTH;
+        int height = HEIGHT;
+        
+        g.setColor(new Color(20, 20, 40));
+        g.fillRect(0, 0, width, height);
+        
+        float time = System.currentTimeMillis() * 0.001f;
+        g.setColor(new Color(40, 40, 60, 50));
+        for (int i = 0; i < 15; i++) {
+            int x = (int) (Math.sin(time * 0.5 + i * 0.7) * width / 3 + width / 2);
+            int y = (int) (Math.cos(time * 0.3 + i * 0.5) * height / 4 + height / 2);
+            int size = 30 + (int) (Math.sin(time * 0.8 + i) * 15);
+            g.fillOval(x - size / 2, y - size / 2, size, size);
+        }
+        
+        g.setColor(new Color(255, 200, 100));
+        g.setFont(new Font("Arial", Font.BOLD, 64));
+        String title = "遗迹之眼";
+        FontMetrics fm = g.getFontMetrics();
+        int titleX = (width - fm.stringWidth(title)) / 2;
+        g.drawString(title, titleX, height / 4 + 30);
+        
+        g.setColor(new Color(180, 180, 200));
+        g.setFont(new Font("Arial", Font.ITALIC, 28));
+        String subtitle = "Eye of Ruins";
+        FontMetrics fmSub = g.getFontMetrics();
+        int subX = (width - fmSub.stringWidth(subtitle)) / 2;
+        g.drawString(subtitle, subX, height / 4 + 80);
+        
+        g.setFont(new Font("Arial", Font.BOLD, 24));
+        
+        int mx = inputManager.getMouseX();
+        int my = inputManager.getMouseY();
+        
+        drawButton(g, startButton, "开始游戏", mx, my);
+        
+        drawButton(g, exitButton, "退出游戏", mx, my);
+        
+        g.setColor(new Color(150, 150, 180));
+        g.setFont(new Font("Arial", Font.PLAIN, 14));
+        String helpText = "点击按钮或按 ENTER 开始游戏";
+        FontMetrics fmHelp = g.getFontMetrics();
+        g.drawString(helpText, (width - fmHelp.stringWidth(helpText)) / 2, height - 100);
+    }
+    
+    private void drawButton(Graphics2D g, Rectangle rect, String text, int mx, int my) {
+        boolean hover = rect.contains(mx, my);
+        
+        if (hover) {
+            g.setColor(new Color(80, 100, 150, 200));
+        } else {
+            g.setColor(new Color(60, 70, 100, 180));
+        }
+        g.fillRoundRect(rect.x, rect.y, rect.width, rect.height, 10, 10);
+        
+        g.setColor(new Color(100, 120, 180));
+        g.setStroke(new BasicStroke(2));
+        g.drawRoundRect(rect.x, rect.y, rect.width, rect.height, 10, 10);
+        g.setStroke(new BasicStroke(1));
+        
+        g.setColor(hover ? new Color(255, 220, 150) : Color.WHITE);
+        FontMetrics fm = g.getFontMetrics();
+        int textX = rect.x + (rect.width - fm.stringWidth(text)) / 2;
+        int textY = rect.y + (rect.height - fm.getHeight()) / 2 + fm.getAscent();
+        g.drawString(text, textX, textY);
     }
     
     private void checkGameConditions() {
@@ -149,8 +274,12 @@ public class Game extends Canvas implements Runnable {
     }
     
     public void startGame() {
+        if (!gameSystemsInitialized) {
+            initGameSystems();
+        }
         gameState = GameState.PLAYING;
         resetGame();
+        requestFocus();
     }
     
     private void resetGame() {
@@ -197,8 +326,22 @@ public class Game extends Canvas implements Runnable {
         return uiManager;
     }
     
+    public Rectangle getStartButton() {
+        return startButton;
+    }
+    
+    public Rectangle getExitButton() {
+        return exitButton;
+    }
+    
+    public boolean isGameSystemsInitialized() {
+        return gameSystemsInitialized;
+    }
+    
     public static void main(String[] args) {
         System.setProperty("sun.java2d.opengl", "true");
-        new Game().start();
+        SwingUtilities.invokeLater(() -> {
+            new Game().start();
+        });
     }
 }

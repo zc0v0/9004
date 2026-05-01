@@ -6,24 +6,18 @@ import java.util.Random;
 
 public class Terrain {
     
-    public static final int WORLD_WIDTH = 1024;
-    public static final int WORLD_HEIGHT = 1024;
-    public static final int MAX_ELEVATION = 300;
-    public static final int MIN_ELEVATION = -100;
+    public static final int WORLD_WIDTH = 256;
+    public static final int WORLD_HEIGHT = 256;
+    public static final int MAX_ELEVATION = 200;
+    public static final int MIN_ELEVATION = -50;
     
     private PerlinNoise terrainNoise;
     private PerlinNoise ruinsNoise;
-    private PerlinNoise detailNoise;
-    
-    private float[][] heightMap;
-    private float[][] ruinsMap;
     private List<RuinStructure> ruins;
     private List<Collider> colliders;
     
     private long seed;
     private Random random;
-    
-    private boolean mapGenerated;
     
     public Terrain() {
         this(System.currentTimeMillis());
@@ -32,69 +26,34 @@ public class Terrain {
     public Terrain(long seed) {
         this.seed = seed;
         this.random = new Random(seed);
-        this.mapGenerated = false;
         
         terrainNoise = new PerlinNoise(seed);
         ruinsNoise = new PerlinNoise(seed + 1000);
-        detailNoise = new PerlinNoise(seed + 2000);
         
         ruins = new ArrayList<>();
         colliders = new ArrayList<>();
         
-        generateFastTerrain();
         generateRuins();
         generateColliders();
     }
     
-    private void generateFastTerrain() {
-        heightMap = new float[WORLD_WIDTH][WORLD_HEIGHT];
-        ruinsMap = new float[WORLD_WIDTH][WORLD_HEIGHT];
-        
-        for (int x = 0; x < WORLD_WIDTH; x += 4) {
-            for (int y = 0; y < WORLD_HEIGHT; y += 4) {
-                double nx = (double) x / WORLD_WIDTH * 8.0;
-                double ny = (double) y / WORLD_HEIGHT * 8.0;
-                
-                double elevation = terrainNoise.noise(nx, ny);
-                elevation = elevation * 0.7 + terrainNoise.noise(nx * 2.0, ny * 2.0) * 0.3;
-                
-                double ridge = 1.0 - Math.abs(2.0 * elevation - 1.0);
-                ridge = ridge * ridge;
-                elevation = 0.4 * elevation + 0.6 * ridge;
-                
-                float heightValue = (float) (MIN_ELEVATION + elevation * (MAX_ELEVATION - MIN_ELEVATION));
-                float ruinsValue = (float) ruinsNoise.noise(nx * 1.5, ny * 1.5);
-                
-                for (int dx = 0; dx < 4 && x + dx < WORLD_WIDTH; dx++) {
-                    for (int dy = 0; dy < 4 && y + dy < WORLD_HEIGHT; dy++) {
-                        heightMap[x + dx][y + dy] = heightValue;
-                        ruinsMap[x + dx][y + dy] = ruinsValue;
-                    }
-                }
-            }
-        }
-        
-        mapGenerated = true;
-    }
-    
     private void generateRuins() {
-        int ruinCount = 20 + random.nextInt(15);
+        int ruinCount = 8 + random.nextInt(7);
         
         for (int i = 0; i < ruinCount; i++) {
-            int x = random.nextInt(WORLD_WIDTH - 100) + 50;
-            int y = random.nextInt(WORLD_HEIGHT - 100) + 50;
+            int x = random.nextInt(WORLD_WIDTH - 60) + 30;
+            int y = random.nextInt(WORLD_HEIGHT - 60) + 30;
             
-            float ruinsValue = getRuinsValue(x, y);
             float elevation = getHeight(x, y);
             
-            if (ruinsValue > 0.5f && elevation > 30) {
-                RuinStructure ruin = createRuin(x, y, ruinsValue);
+            if (elevation > 20) {
+                RuinStructure ruin = createRuin(x, y);
                 ruins.add(ruin);
             }
         }
     }
     
-    private RuinStructure createRuin(int x, int y, float ruinsValue) {
+    private RuinStructure createRuin(int x, int y) {
         RuinStructure ruin = new RuinStructure();
         ruin.centerX = x;
         ruin.centerY = y;
@@ -103,27 +62,27 @@ public class Terrain {
         switch (sizeType) {
             case 0:
                 ruin.type = RuinType.TOWER;
-                ruin.width = 20 + random.nextInt(15);
-                ruin.depth = 20 + random.nextInt(15);
-                ruin.height = 60 + random.nextInt(100);
+                ruin.width = 15 + random.nextInt(10);
+                ruin.depth = 15 + random.nextInt(10);
+                ruin.height = 40 + random.nextInt(60);
                 break;
             case 1:
                 ruin.type = RuinType.TEMPLE;
-                ruin.width = 50 + random.nextInt(40);
-                ruin.depth = 50 + random.nextInt(40);
-                ruin.height = 40 + random.nextInt(60);
+                ruin.width = 30 + random.nextInt(25);
+                ruin.depth = 30 + random.nextInt(25);
+                ruin.height = 25 + random.nextInt(40);
                 break;
             case 2:
                 ruin.type = RuinType.BUILDING;
-                ruin.width = 30 + random.nextInt(30);
-                ruin.depth = 30 + random.nextInt(30);
-                ruin.height = 50 + random.nextInt(80);
+                ruin.width = 20 + random.nextInt(15);
+                ruin.depth = 20 + random.nextInt(15);
+                ruin.height = 30 + random.nextInt(50);
                 break;
             case 3:
                 ruin.type = RuinType.PILLARS;
-                ruin.width = 40 + random.nextInt(30);
-                ruin.depth = 40 + random.nextInt(30);
-                ruin.height = 50 + random.nextInt(70);
+                ruin.width = 25 + random.nextInt(20);
+                ruin.depth = 25 + random.nextInt(20);
+                ruin.height = 30 + random.nextInt(40);
                 break;
         }
         
@@ -150,7 +109,18 @@ public class Terrain {
         if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) {
             return MIN_ELEVATION;
         }
-        return heightMap[x][y];
+        
+        double nx = (double) x / WORLD_WIDTH * 6.0;
+        double ny = (double) y / WORLD_WIDTH * 6.0;
+        
+        double elevation = terrainNoise.noise(nx, ny);
+        elevation = elevation * 0.7 + terrainNoise.noise(nx * 1.5, ny * 1.5) * 0.3;
+        
+        double ridge = 1.0 - Math.abs(2.0 * elevation - 1.0);
+        ridge = ridge * ridge;
+        elevation = 0.5 * elevation + 0.5 * ridge;
+        
+        return (float) (MIN_ELEVATION + elevation * (MAX_ELEVATION - MIN_ELEVATION));
     }
     
     public float getHeight(float x, float y) {
@@ -158,16 +128,17 @@ public class Terrain {
         int iy = (int) Math.floor(y);
         
         if (ix < 0 || ix >= WORLD_WIDTH - 1 || iy < 0 || iy >= WORLD_HEIGHT - 1) {
-            return MIN_ELEVATION;
+            return getHeight(Math.max(0, Math.min(WORLD_WIDTH - 1, ix)), 
+                            Math.max(0, Math.min(WORLD_HEIGHT - 1, iy)));
         }
         
         float fx = x - ix;
         float fy = y - iy;
         
-        float h00 = heightMap[ix][iy];
-        float h10 = heightMap[ix + 1][iy];
-        float h01 = heightMap[ix][iy + 1];
-        float h11 = heightMap[ix + 1][iy + 1];
+        float h00 = getHeight(ix, iy);
+        float h10 = getHeight(ix + 1, iy);
+        float h01 = getHeight(ix, iy + 1);
+        float h11 = getHeight(ix + 1, iy + 1);
         
         return lerp(lerp(h00, h10, fx), lerp(h01, h11, fx), fy);
     }
@@ -176,16 +147,13 @@ public class Terrain {
         if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) {
             return 0;
         }
-        return ruinsMap[x][y];
+        double nx = (double) x / WORLD_WIDTH * 4.0;
+        double ny = (double) y / WORLD_WIDTH * 4.0;
+        return (float) ruinsNoise.noise(nx, ny);
     }
     
     public float getMoisture(int x, int y) {
-        if (x < 0 || x >= WORLD_WIDTH || y < 0 || y >= WORLD_HEIGHT) {
-            return 0.5f;
-        }
-        double nx = (double) x / WORLD_WIDTH * 8.0 + 100;
-        double ny = (double) y / WORLD_WIDTH * 8.0 + 100;
-        return (float) detailNoise.noise(nx, ny);
+        return 0.5f;
     }
     
     public boolean isRuinAt(int x, int y) {
